@@ -317,6 +317,9 @@ describe('TripMapView', () => {
       preferReducedMotion();
       stubMap.getRenderingType = () => 'VECTOR';
       renderView();
+      // The type is only believed once the map's first tiles are in.
+      expect(screen.queryByTestId('map-3d-toggle')).not.toBeInTheDocument();
+      fireMapEvent('tilesloaded');
 
       const toggle = screen.getByRole('button', { name: '3D view' });
       expect(toggle).toHaveAttribute('aria-pressed', 'false');

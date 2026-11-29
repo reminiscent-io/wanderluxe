@@ -103,6 +103,9 @@ function mount(reducedMotion = false) {
     />,
   );
 
+  // A map's rendering type is only believed once its first tiles are in.
+  act(() => fire('tilesloaded'));
+
   return { ...utils, driver: () => driver!, views, onUserInterrupt };
 }
 
