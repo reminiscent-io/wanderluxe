@@ -98,6 +98,9 @@
     "tailwind-merge": "^3.4.0",
     "tailwindcss-animate": "^1.0.7",
     "tar-fs": "3.1.1",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2",
     "zod": "^3.25.76"
   },
   "overrides": {
@@ -121,6 +124,9 @@
     "@types/pdfmake": "^0.2.13",
     "@types/react": "^19.2.13",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.187.0",
+    "@types/topojson-client": "^3.1.5",
+    "@types/topojson-specification": "^1.0.5",
     "@vitejs/plugin-react-swc": "latest",
     "@vitest/coverage-v8": "^4.1.0",
     "autoprefixer": "^10.4.24",

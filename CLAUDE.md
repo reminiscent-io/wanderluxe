@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**WanderLuxe** is an AI-powered travel planning platform that combines real-time trip collaboration, comprehensive booking management, AI-assisted recommendations, three itinerary views (timeline, FullCalendar, interactive map), calendar sync (iCal feed), a built-in MCP server, and professional PDF export. It's a full-stack React/TypeScript application with a PostgreSQL backend via Supabase.
+**WanderLuxe** is an AI-powered travel planning platform that combines real-time trip collaboration, comprehensive booking management, AI-assisted recommendations, three itinerary views (timeline, FullCalendar, interactive map with 3D route playback), a My Trips globe, calendar sync (iCal feed), a built-in MCP server, and professional PDF export. It's a full-stack React/TypeScript application with a PostgreSQL backend via Supabase.
 
 ## Quick Start Commands
 
@@ -46,6 +46,7 @@ npm run evals:chat      # One suite at a time: evals:chat | evals:parsing | eval
 - **Backend**: Express.js + Supabase Edge Functions (Deno)
 - **AI**: Google Gemini 2.5 Flash for chat + doc parsing (hardcoded in Edge Function + Express; no env override); OpenAI (default `gpt-4.1`, `OPENAI_MODEL` override) for Print Studio design generation
 - **Calendar**: FullCalendar (trip calendar view) + ical-generator (token-gated iCal feed)
+- **3D**: Three.js (plain `three`, no React renderer) for the My Trips globe and the map's lifted flight arcs; always behind a dynamic import, in its own `three` chunk
 - **MCP**: built-in Model Context Protocol server (`server/routes/mcp.ts`, OAuth 2.1 via Supabase)
 - **Payments**: Stripe (Pro subscription, $3.99/mo — raises the Print Studio from 1 edition/day to 10; AI chat is unlimited on every tier)
 - **External APIs**: Google Places, Google Time Zone, OpenWeatherMap (weather), AeroDataBox (flights), Serper (web search), Expedia Group affiliate (booking), Mailgun (share + reminder emails), Unsplash, ExchangeRate-API
@@ -58,8 +59,9 @@ npm run evals:chat      # One suite at a time: evals:chat | evals:parsing | eval
 ```
 src/
 ├── components/
-│   ├── trip/              # Trip feature components (18 subdirs)
+│   ├── trip/              # Trip feature components (19 subdirs)
 │   │   ├── _shared/       # Shared trip utilities
+│   │   ├── atlas/         # My Trips globe (Three.js): trips as pins, routes from home
 │   │   ├── accommodation/ # Hotel management
 │   │   ├── ai-assistant/  # AI assistant components
 │   │   ├── budget/        # Expense tracking
@@ -70,7 +72,7 @@ src/
 │   │   ├── details/       # Trip detail views
 │   │   ├── dining/        # Restaurant reservations
 │   │   ├── hero/          # Trip hero/header
-│   │   ├── map/           # Interactive trip map (Google Maps + route playback)
+│   │   ├── map/           # Interactive trip map (Google Maps, tilted travel playback, 3D flight arcs)
 │   │   ├── print-studio/  # Print dialog (Simple PDF + Studio edition), Letter-page PrintDocument, art, fit loop
 │   │   ├── stats/         # Trip statistics
 │   │   ├── timeline/      # Itinerary display
@@ -261,6 +263,8 @@ All tables have RLS policies: users can only access their own trips or shared tr
 - `useVisualViewport()` - Mobile viewport handling
 - `useRealtimeSubscription()` - Generic real-time subscription helper (**dedupes by `channelKey` in a module-level Set** — two views sharing a key means the second one gets no events; pass `dedup: false` for a per-instance channel, as `useSidebarState` does)
 - `useTripMapData()` / `usePlaceCoordinates()` / `usePlayback()` / `useMapRealtime()` - Map view data, geocoding, route playback, realtime (live in `components/trip/map/`)
+- `useTravelAtlas()` - My Trips globe data: trip + home coordinates via the place-coordinates proxy, built into an `AtlasModel` (lives in `components/trip/atlas/`)
+- `useCameraTween()` / `useMapIs3D()` / `useTraveler()` - Map camera moves (tilt, heading, `flyAlong`), vector-map detection, the playback traveler dot (live in `components/trip/map/`)
 - `useFirstRun()` - One-time discovery hints (`first-trip`, `map-view`, `calendar-sync`, `share-trip`, `doc-import`, `live-collab`)
 
 #### 10. **Styling System**
@@ -278,7 +282,7 @@ All tables have RLS policies: users can only access their own trips or shared tr
 - **Border Radius**: `rounded-card` (0.75rem) for cards
 - **Button Variants**: `sunset` variant for primary CTAs (rust gradient, `sunset-700` → `sunset-800`; white text on the brighter 500/600 steps fails AA)
 - **Components**: Shadcn/ui (~55 Radix UI primitives)
-- **Animations**: Custom fade-up, fade-down, slide-up, slide-down
+- **Animations**: Custom fade-up, fade-down, slide-up, slide-down for chrome. The map and the atlas are *spatial* surfaces with their own, looser motion rules (rotate, tilt, travel a path): see Motion in `DESIGN.md` section 6 before adding motion anywhere
 - **Responsive**: Mobile-first with Tailwind breakpoints
 - **Utilities**: `bg-grain` (subtle noise texture, parent must be positioned), `img-warm` (subtle saturation filter for photos)
 - **Safe areas (installed iOS app)**: pad with `max(<base>, env(safe-area-inset-*))`, never a bare `env()` (a bare one replaces the base padding with 0 wherever there is no inset). `--app-nav-h` already includes the top inset, so don't add it again. `--app-bottom-clear` is the room bottom floaters leave free (6rem under the trip tab bar, else 0); toasts use it. Stacking: Dialog z-250, AlertDialog z-260, cookie banner z-60 over the z-50 nav and tab bar
@@ -342,7 +346,10 @@ All tables have RLS policies: users can only access their own trips or shared tr
 - `src/components/trip/map/` — `TripMapView` (lazy-loaded), the third arm of the itinerary view switch. Google Maps via `@vis.gl/react-google-maps`
 - **Data**: `useTripMapData` composes the same five sources as `useCalendarEvents` (days, stays, transportation, reservations, + the `day_id → date` join), then projects them through the pure `buildStops.ts` ordering engine into `MapStop[]` / per-day `DayFrame[]` with lead/trail "ghost" stops so a day never appears to start from nowhere
 - **Geocoding**: `usePlaceCoordinates` batches places (≤100/request) to the `place-coordinates-proxy` Edge Function → `place_coordinates` table. Soft-fail contract like `timezone-proxy`: a bad item yields `null`, never a non-200. **Cache keys are derived server-side only** — if the client sent them, a caller could point a well-known place at arbitrary coordinates in a table every trip reads
-- **Playback**: `usePlayback` + `useCameraTween` animate day-by-day through stops; honours `prefers-reduced-motion`, and any user gesture interrupts the camera
+- **Vector map**: `MapCanvas` asks for `renderingType="VECTOR"`; that is a request, so everything 3D keys off `useMapIs3D` (live `getRenderingType()`), and a raster fallback behaves exactly like the flat map. Still one `<Map>` instance (Dynamic Maps bills per instantiation)
+- **Playback**: `usePlayback` steps through a day's stops; `PlaybackDriver` (inside the Map subtree) registers a `MapDriver` (`goTo`, `travel`, `halt`, `rest`, `toggleTilt`). Stepping forward *travels the leg*: `useCameraTween.flyAlong` carries the camera along the drawn path, pulling back for legs longer than the viewport (`cameraPath.ts`: `flightDip`/`flightZoom`/`flightDuration`), while `useTraveler` moves a dot and inks the leg imperatively (no React state per frame). On a vector map the tour tilts to 50° and turns toward each leg's bearing (capped at 70° a step), then hands the camera back. Honours `prefers-reduced-motion` (cuts), and any drag interrupts mid-flight
+- **3D flight arcs**: `FlightArcs3D` → `FlightArcOverlay` (a `google.maps.WebGLOverlayView` that three renders into, lazy-loaded only when the map is vector and the trip has a flight). Each `air` segment is a screen-space ribbon (`flightArcMesh.ts`) over the same bowed path the route layer draws (`buildSegmentArcs`), lifted by `arcLiftMeters`: the one formula the traveler's altitude also uses, so the dot rides the line. Arcs fade in with tilt. Always `renderer.resetState()` after drawing: the GL context is Google's
+- **3D button**: shown only on a vector map; tilts for free exploration
 - **Realtime**: `useMapRealtime` uses channel key `map:${tripId}` — deliberately *not* `calendar:${tripId}`. `useRealtimeSubscription` dedupes by key through a module-level Set, so a shared key would leave whichever view mounted second permanently dead
 - **Editing**: clicking a stop opens the same entity dialogs as the timeline (activity, dining, accommodation, transportation)
 - **Config**: needs `VITE_GOOGLE_MAPS_API_KEY` (renders a "Map unavailable" panel without it). `VITE_GOOGLE_MAPS_MAP_ID` is optional — `resolveMapId()` falls back to a demo map ID. Note a Cloud map ID disables inline marker styles
@@ -375,6 +382,15 @@ Full contract: **`docs/print-studio.md` — read it before changing `src/lib/pri
 - An edition renders from live trip data until finalized; finalizing (server route, service role) freezes raw rows into `content_snapshot`, replayed through `buildPrintTrip`
 - An edition never prints prices: the Ledger is an opt-in page per print (`?budget=1`) and the generation payload omits all costs
 - Output page `/trip/:tripId/print/:designId` renders with no app chrome (AppLayout skips nav/footer there)
+
+#### 24. **Travel Atlas (My Trips globe)**
+- `src/components/trip/atlas/`, mounted in `MyTrips.tsx` above the travel-year chart: every trip as a pin on a paper globe, routes drawn from the traveler's home, countries with a started trip inked in
+- **No schema of its own**: `useTravelAtlas` geocodes `trips.primary_destination_place_id` (else `primary_destination`/`destination` as text) and `profiles.home_location` through `place-coordinates-proxy`, in batches of 25 (the proxy nulls a whole batch's uncached lookups past its 60/hour budget, so one big batch would never resolve). Pending share invites are left out
+- **Model** (`atlasModel.ts`, pure): trips within 30 km share a pin; a pin's lead trip is current, then soonest upcoming, then latest past, and the atlas-wide lead is where the globe opens. Status compares floating `YYYY-MM-DD` strings against the viewer's local date, never `Date.parse` (§17). Countries come from the resolved address; `atlasSummary` writes the numbers as a sentence because DESIGN.md forbids the big-number stat tile
+- **Scene** (`GlobeScene.ts`): plain three, driven imperatively. The world is Natural Earth 1:110m (`world-atlas`, ~39 KB gz, lazy) painted to a canvas texture in palette colours (`globeTexture.ts`). world-atlas keeps antimeridian-crossing shapes as one ring, so `unwrapRing` makes longitudes continuous before anything draws or hit-tests them. Arcs fade behind the limb; shaders write raw sRGB so screen colours equal the palette hexes
+- **Interaction**: drag to turn (a finger owns only the horizontal axis; `touch-pan-y` keeps page scroll), arrow keys, hover label, click a pin to open the trip (a tap opens the label with an "Open trip" link first), Now/Next/Latest shortcuts that fly the globe. Idle drift stops on hover, drag, off screen, hidden tab and under reduced motion; rendering stops with it
+- **Budget**: `TravelAtlasView` imports no three. `AtlasGlobe` dynamic-imports the scene, world data and texture painter; no WebGL means the section returns null
+- **Design**: no sunset on the globe (One Citrus Peel Rule); the next-or-now trip is marked by size and a pulse
 
 ## Common Development Tasks
 
@@ -416,7 +432,8 @@ Full contract: **`docs/print-studio.md` — read it before changing `src/lib/pri
 | `server/routes/calendar.ts` + `server/lib/icalFeed.ts` | Token-gated iCal feed |
 | `docs/print-studio.md` | Print Studio contract + file map (trip projection, page planner, fit loop, art, generation, sanitizer, voice, edits, finalize, showcase) |
 | `components/trip/calendar/` | FullCalendar view, sync sheet, calendar hooks |
-| `components/trip/map/` | Trip map view — stop model, route playback, geocoding |
+| `components/trip/map/` | Trip map view — stop model, travel playback, 3D flight arcs, geocoding |
+| `components/trip/atlas/` | My Trips globe — `atlasModel.ts` (pure), `GlobeScene.ts` (three), `TravelAtlasView.tsx` |
 | `components/trip/day/components/timeline-utils.ts` | Pure timeline logic (periods, grouping, categories) |
 | `components/trip/day/components/useDayTimeline.ts` | Builds a day's rows from the four entity types |
 | `utils/timezoneLabel.ts` | Timezone label/badge helpers |

@@ -113,7 +113,11 @@
       { "name": "fade-down", "value": "fadeDown 0.5s ease-out forwards", "purpose": "Top-down entrance for nav drops, alerts, toasts." },
       { "name": "slide-up", "value": "slideUp 0.5s ease-out forwards", "purpose": "Bottom sheets and mobile drawers entering from below." },
       { "name": "slide-down", "value": "slideDown 0.5s ease-out forwards", "purpose": "Top drawers and notification pushes entering from above." },
-      { "name": "dialog-in", "value": "fade-in-0 zoom-in-95 slide-in-from-top-[48%] 200ms ease-out", "purpose": "Dialog content entrance — fade + 95% zoom + slight top drift." }
+      { "name": "dialog-in", "value": "fade-in-0 zoom-in-95 slide-in-from-top-[48%] 200ms ease-out", "purpose": "Dialog content entrance — fade + 95% zoom + slight top drift." },
+      { "name": "atlas-turn", "value": "1100ms ease-out cubic (first reveal 1700ms ease-out expo)", "purpose": "Spatial. The My Trips globe turning to face a trip." },
+      { "name": "atlas-drift", "value": "about 2deg/s, linear", "purpose": "Spatial, ambient. The globe's idle rotation; stops on hover, touch, drag, off screen and under reduced motion." },
+      { "name": "route-draw", "value": "950ms ease-out cubic, 110ms stagger", "purpose": "Spatial. Routes inking in from home on the globe." },
+      { "name": "leg-travel", "value": "900–3200ms, ease-in-out cubic when the camera pulls back, ease-out cubic otherwise", "purpose": "Spatial. Map playback travelling one leg: the camera follows the path, tilts and turns toward the heading." }
     ],
     "breakpoints": [
       { "name": "sm", "value": "640px" },
@@ -175,7 +179,7 @@
       "Flat-by-default surfaces; lift only on interaction.",
       "Photography is generous and warmed (saturate 1.05, contrast 1.02, brightness 1.01).",
       "Generous whitespace; the air is part of the brand.",
-      "Restrained motion — y-axis fades and slides only, exponential ease-out, no bounce."
+      "Motion in two registers: interface chrome stays restrained (y-axis fades and slides, exponential ease-out, no bounce), while the surfaces that depict place (the trip map, the My Trips atlas) turn, tilt and travel."
     ],
     "rules": [
       { "name": "The Cream Paper Rule", "body": "#FFFFFF is forbidden as a surface color. Every 'white' in this system is Cream Paper or Vellum Page. If a design sample reads as bright-white on screen, it's wrong — re-tint it.", "section": "colors" },
@@ -186,6 +190,7 @@
       { "name": "The Flat-By-Default Rule", "body": "Surfaces are flat at rest. Shadows appear only as a response to state — hover, elevation, focus, modality. A shadow on an idle surface is decoration, and decoration is forbidden.", "section": "elevation" },
       { "name": "The Bronze-Shadow Rule", "body": "Black drop-shadows (rgba(0,0,0,·)) are forbidden. Every shadow in this system is built from rgba(139, 119, 93, ·). Base Tailwind shadow-md is a bug — use shadow-warm / shadow-warm-sm / shadow-warm-lg / shadow-warm-xl.", "section": "elevation" },
       { "name": "The Tonal-Layering Rule", "body": "When in doubt, raise the surface by one tone instead of adding a shadow. Cream Paper → Vellum Page → Raw Linen is a depth axis. Use it before reaching for elevation.", "section": "elevation" },
+      { "name": "The Motion-Carries-Meaning Rule", "body": "Interface chrome keeps restrained motion: y-axis fades and slides, ease-out, no bounce. Surfaces that depict place (the trip map, the My Trips atlas) may rotate, tilt, turn, pull back, travel a path and draw a line in, because there the motion is the information. Any motion beyond a fade or a slide must show something a still frame cannot: direction, distance, sequence, or that something is live. Spatial motion never bounces, yields to the reader's hand at once, cuts to its end state under prefers-reduced-motion, and is drawn in the palette.", "section": "motion" },
       { "name": "The No-Side-Stripe Rule", "body": "Colored left- or right-borders greater than 1px on cards, list items, callouts, or alerts are forbidden. Hierarchy comes from full borders, tonal backgrounds, leading icons, or numeric prefixes — never a colored vertical bar.", "section": "components" },
       { "name": "The No-Glassmorphism Rule", "body": "backdrop-blur and translucent glass panels are not part of this system. The single permitted exception is the dialog overlay (bg-black/80), and that's because it's an absence, not a surface. Anywhere else, glass is forbidden.", "section": "components" }
     ],
@@ -195,7 +200,8 @@
       "Do set every drop-shadow with rgba(139, 119, 93, ·) via the shadow-warm-* family. Black drop-shadows break the warmth contract.",
       "Do lead with Fraunces for H1–H3 and trip names. Sans-serif H1s are forbidden in editorial surfaces.",
       "Do cap body line length at 65–75ch.",
-      "Do keep prefers-reduced-motion honored — fades and slides shorten or disable, never become bouncy substitutes.",
+      "Do keep prefers-reduced-motion honored — fades and slides shorten or disable, never become bouncy substitutes. Spatial motion cuts to its end state.",
+      "Do let the map and the atlas move through space when the motion shows direction, distance or sequence.",
       "Do treat photography generously. Use img-warm (saturate 1.05, contrast 1.02, brightness 1.01) on destination images so they sit in the palette.",
       "Do reach for tonal contrast (Cream Paper → Vellum Page → Raw Linen) before reaching for a shadow."
     ],

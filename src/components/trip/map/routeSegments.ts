@@ -1,4 +1,4 @@
-import { coordKey, haversineKm } from './geo';
+import { arcPath, coordKey, haversineKm } from './geo';
 import type { PlaceCoordinateMap } from './usePlaceCoordinates';
 import { coordsFor } from './usePlaceCoordinates';
 import type { LatLng, MapStop } from './stopModel';
@@ -101,6 +101,38 @@ export function buildSegments(
   }
 
   return segments;
+}
+
+/**
+ * Each repeat pass over the same directed pair of points bows wider, so a
+ * favourite restaurant visited three times reads as three nested arcs rather
+ * than one line drawn three times. Capped — past a few visits, wider arcs stop
+ * adding information and start colliding with unrelated legs.
+ */
+const REPEAT_BOW_STEP = 0.9;
+const REPEAT_BOW_CAP = 3;
+
+/**
+ * The bowed path each segment is drawn along, keyed by segment id.
+ *
+ * Shared by the route layer and playback: the traveler has to ride exactly the
+ * line the reader sees, so both must sample one builder rather than two copies.
+ */
+export function buildSegmentArcs(segments: RouteSegment[]): Map<string, LatLng[]> {
+  const passes = new Map<string, number>();
+  const arcs = new Map<string, LatLng[]>();
+
+  segments.forEach((segment) => {
+    const pairKey = `${coordKey(segment.fromPos)}|${coordKey(segment.toPos)}`;
+    const repeat = passes.get(pairKey) ?? 0;
+    passes.set(pairKey, repeat + 1);
+    arcs.set(
+      segment.id,
+      arcPath(segment.fromPos, segment.toPos, 1 + REPEAT_BOW_STEP * Math.min(repeat, REPEAT_BOW_CAP)),
+    );
+  });
+
+  return arcs;
 }
 
 /** Total bird's-eye distance covered by a set of segments. */

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { InfoWindow, Map, useMap } from '@vis.gl/react-google-maps';
 import { boundsOf, type DistanceUnits } from './geo';
+import FlightArcs3D from './FlightArcs3D';
 import { MAP_COLORS, resolveMapId } from './mapTheme';
 import RouteLayer from './RouteLayer';
 import StopMarker from './StopMarker';
@@ -112,6 +113,7 @@ const MapInner: React.FC<MapCanvasProps> = (props) => {
         labelledSegmentIds={labelledSegmentIds}
         units={units}
       />
+      <FlightArcs3D segments={segments} dates={dates} focusedDate={focusedDate} />
 
       {placedGhosts.map(({ stop, pos }) => (
         <StopMarker key={`ghost-${stop.id}`} stop={stop} position={pos} visits={[stop]} ghost compact />
@@ -177,6 +179,10 @@ const MapCanvas: React.FC<MapCanvasProps> = (props) => {
       <Map
         mapId={resolveMapId(mapId)}
         mapTypeId={satellite ? 'hybrid' : 'roadmap'}
+        // A request, not a guarantee: without WebGL the API falls back to raster
+        // and everything 3D switches itself off (see useMapIs3D). Set as a prop
+        // on the one <Map>, so it costs no extra map load.
+        renderingType="VECTOR"
         defaultCenter={defaultCenterRef.current}
         defaultZoom={2}
         gestureHandling="greedy"

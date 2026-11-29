@@ -111,6 +111,11 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('node_modules/@vis.gl/react-google-maps')) {
             return 'maps';
           }
+          // One copy for the My Trips globe and the map's flight arcs; both
+          // reach it through dynamic imports, so no page loads it up front.
+          if (id.includes('node_modules/three/')) {
+            return 'three';
+          }
         },
       }
     },

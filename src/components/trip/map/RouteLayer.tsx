@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { AdvancedMarker, Polyline } from '@vis.gl/react-google-maps';
-import { arcPath, coordKey, formatDistance, type DistanceUnits } from './geo';
+import { formatDistance, type DistanceUnits } from './geo';
 import {
   AIR_DASH_REPEAT,
   DASH_SYMBOL,
@@ -9,34 +9,7 @@ import {
   segmentStroke,
   type DayEmphasis,
 } from './mapTheme';
-import type { RouteSegment } from './routeSegments';
-import type { LatLng } from './stopModel';
-
-/**
- * Each repeat pass over the same directed pair of points bows wider, so a
- * favourite restaurant visited three times reads as three nested arcs rather
- * than one line drawn three times. Capped — past a few visits, wider arcs stop
- * adding information and start colliding with unrelated legs.
- */
-const REPEAT_BOW_STEP = 0.9;
-const REPEAT_BOW_CAP = 3;
-
-function buildArcs(segments: RouteSegment[]): Map<string, LatLng[]> {
-  const passes = new Map<string, number>();
-  const arcs = new Map<string, LatLng[]>();
-
-  segments.forEach((segment) => {
-    const pairKey = `${coordKey(segment.fromPos)}|${coordKey(segment.toPos)}`;
-    const repeat = passes.get(pairKey) ?? 0;
-    passes.set(pairKey, repeat + 1);
-    arcs.set(
-      segment.id,
-      arcPath(segment.fromPos, segment.toPos, 1 + REPEAT_BOW_STEP * Math.min(repeat, REPEAT_BOW_CAP)),
-    );
-  });
-
-  return arcs;
-}
+import { buildSegmentArcs, type RouteSegment } from './routeSegments';
 
 /**
  * Dashes and arrowheads are Symbol objects, which need the Maps library loaded.
@@ -99,7 +72,7 @@ const RouteLayer: React.FC<RouteLayerProps> = ({
   // render must be idempotent, and StrictMode double-invokes it.
   const firstLabelledId = segments.find((s) => labelledSegmentIds?.has(s.id))?.id ?? null;
 
-  const arcs = useMemo(() => buildArcs(segments), [segments]);
+  const arcs = useMemo(() => buildSegmentArcs(segments), [segments]);
 
   return (
     <>

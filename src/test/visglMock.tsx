@@ -17,6 +17,12 @@ export function visglMock() {
   const map = {
     getCenter: () => ({ lat: () => 0, lng: () => 0 }),
     getZoom: () => 12,
+    // Raster and level by default, like a browser without WebGL. A test that
+    // wants the 3D paths reassigns these on `__map`.
+    getTilt: (): number => 0,
+    getHeading: (): number => 0,
+    getRenderingType: (): string => 'RASTER',
+    getDiv: () => ({ clientWidth: 800, clientHeight: 600 }),
     setCenter: vi.fn(),
     setZoom: vi.fn(),
     moveCamera: vi.fn(),
