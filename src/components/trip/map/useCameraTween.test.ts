@@ -241,6 +241,56 @@ describe('useCameraTween', () => {
     });
   });
 
+  describe('flyAlong with a lifted traveler', () => {
+    it('aims past the ground point by the tilt the map actually grants', async () => {
+      // A map that grants less tilt than it is asked for, as the live one does
+      // when zoomed out.
+      const { map, cam, moveCamera } = fakeMap({ lat: JFK.lat, lng: JFK.lng, heading: 0 });
+      const grant = moveCamera.getMockImplementation()!;
+      moveCamera.mockImplementation((o: google.maps.CameraOptions) => {
+        grant(o);
+        cam.tilt = Math.min(cam.tilt, 30);
+      });
+      const { result } = renderHook(() => useCameraTween({ map }));
+
+      const path = arcPath(JFK, PARIS);
+      const seen: { ground: { lat: number; lng: number }; aimed: { lat: number; lng: number } }[] = [];
+      const done = result.current.flyAlong(path, {
+        zoom: 14,
+        tilt: 50,
+        durationMs: 400,
+        altitudeAt: () => 100_000,
+        onProgress: (_e, pos) => seen.push({ ground: pos, aimed: { lat: cam.lat, lng: cam.lng } }),
+      });
+      await advance(500);
+      await expect(done).resolves.toBe(true);
+
+      // Heading is 0, so the aim sits due north of the traveler's ground point,
+      // by altitude × tan(30°): the granted tilt, not the 50° that was asked.
+      const last = seen[seen.length - 1];
+      const northKm = (last.aimed.lat - last.ground.lat) * 111.19;
+      expect(northKm).toBeCloseTo(100 * Math.tan(Math.PI / 6), 0);
+      expect(last.aimed.lng).toBeCloseTo(last.ground.lng, 3);
+
+      // Attitude first, then centre: the tilt has to be read back in between.
+      const moves = calls(moveCamera);
+      expect(moves[moves.length - 2]).toHaveProperty('tilt');
+      expect(moves[moves.length - 2]).not.toHaveProperty('center');
+      expect(moves[moves.length - 1]).toHaveProperty('center');
+    });
+
+    it('aims straight at the ground point when nothing is in the air', async () => {
+      const { map, cam } = fakeMap({ lat: JFK.lat, lng: JFK.lng });
+      const { result } = renderHook(() => useCameraTween({ map }));
+
+      const done = result.current.flyAlong(arcPath(JFK, PARIS), { zoom: 14, tilt: 45, durationMs: 400 });
+      await advance(500);
+      await expect(done).resolves.toBe(true);
+      expect(cam.lat).toBeCloseTo(PARIS.lat, 5);
+      expect(cam.lng).toBeCloseTo(PARIS.lng, 5);
+    });
+  });
+
   describe('interruption', () => {
     it('resolves false when another move takes the camera first', async () => {
       const { map } = fakeMap({ lat: JFK.lat, lng: JFK.lng });

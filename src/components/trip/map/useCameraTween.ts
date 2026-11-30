@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
+  aimBelow,
   flightDip,
   flightDuration,
   flightZoom,
@@ -27,6 +28,12 @@ export interface FlyAlongOptions extends CameraAttitude {
   speed?: number;
   /** Overrides the distance-derived duration. */
   durationMs?: number;
+  /**
+   * How high the traveler is at eased progress `e`, in metres. On a tilted map
+   * the camera aims past the ground point so the traveler, not the ground under
+   * it, stays in the centre of the view.
+   */
+  altitudeAt?: (e: number) => number;
   /** Eased progress and the path position it maps to, once per frame. */
   onProgress?: (t: number, pos: LatLng) => void;
 }
@@ -268,11 +275,24 @@ export function useCameraTween({ map, reducedMotion = false, onUserInterrupt }: 
         const pos = pointAlong(path, e);
         const carry = (1 - e) ** 3;
 
-        map.moveCamera({
-          center: { lat: pos.lat + offLat * carry, lng: pos.lng + offLng * carry },
-          zoom: flightZoom(startZoom, toZoom, dip, e),
-          ...attitudeAt(e),
+        const zoom = flightZoom(startZoom, toZoom, dip, e);
+        const altitude = options.altitudeAt?.(e) ?? 0;
+        const centerOn = (aim: LatLng) => ({
+          lat: aim.lat + offLat * carry,
+          lng: aim.lng + offLng * carry,
         });
+
+        if (altitude > 0) {
+          // Two moves, because the map clamps tilt by zoom (30° out wide,
+          // 45° at zoom 14) and reports what it granted at once. Set the
+          // attitude, read back the real tilt, then aim: aiming with the tilt
+          // that was asked for leaves the traveler well off centre.
+          map.moveCamera({ zoom, ...attitudeAt(e) });
+          const granted = readAttitude(map);
+          map.moveCamera({ center: centerOn(aimBelow(pos, altitude, granted.tilt, granted.heading)) });
+        } else {
+          map.moveCamera({ center: centerOn(pos), zoom, ...attitudeAt(e) });
+        }
         options.onProgress?.(e, pos);
       });
     },

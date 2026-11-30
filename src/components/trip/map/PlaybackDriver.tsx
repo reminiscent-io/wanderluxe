@@ -115,6 +115,9 @@ const PlaybackDriver: React.FC<PlaybackDriverProps> = ({
           zoom: stopZoom(),
           speed,
           ...tourAttitude(bearing(path[0], path[path.length - 1])),
+          // The camera follows the traveler up, or the dot leaves the frame
+          // on take-off and landing, where the view is close and the climb steep.
+          ...(lifted ? { altitudeAt: (e: number) => arcLiftMeters(leg.distanceKm, e) } : {}),
           onProgress: (e, pos) =>
             traveler.update(pos, slicePath(path, e), lifted ? arcLiftMeters(leg.distanceKm, e) : 0),
         });

@@ -40,6 +40,45 @@ export function bearing(a: LatLng, b: LatLng): number {
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
+const EARTH_RADIUS_M = 6371008.8;
+
+/** The point `meters` from `origin` along a great circle that leaves on `bearingDeg`. */
+export function offsetPoint(origin: LatLng, bearingDeg: number, meters: number): LatLng {
+  if (!(Math.abs(meters) > 0)) return { ...origin };
+  const delta = meters / EARTH_RADIUS_M;
+  const theta = toRad(bearingDeg);
+  const lat1 = toRad(origin.lat);
+  const lng1 = toRad(origin.lng);
+
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(delta) + Math.cos(lat1) * Math.sin(delta) * Math.cos(theta),
+  );
+  const lng2 =
+    lng1 +
+    Math.atan2(
+      Math.sin(theta) * Math.sin(delta) * Math.cos(lat1),
+      Math.cos(delta) - Math.sin(lat1) * Math.sin(lat2),
+    );
+
+  return { lat: toDeg(lat2), lng: normalizeLng(toDeg(lng2)) };
+}
+
+/**
+ * Where a tilted camera must aim, on the ground, to hold a point at
+ * `altitudeM` above `ground` in the centre of the view.
+ *
+ * A tilted camera looks down a slanted line, so something in the air sits
+ * over a ground point further along the heading: further by altitude × tan(tilt).
+ * Aiming at the ground directly beneath a flying marker instead leaves it
+ * above the centre, and at street zoom that is far off the top of the screen.
+ */
+export function aimBelow(ground: LatLng, altitudeM: number, tiltDeg: number, headingDeg: number): LatLng {
+  if (!(altitudeM > 0) || !(tiltDeg > 0)) return ground;
+  // tan() runs away toward 90°; the map never tilts that far, but stay finite.
+  const reach = altitudeM * Math.tan(toRad(Math.min(tiltDeg, 80)));
+  return offsetPoint(ground, headingDeg, reach);
+}
+
 /** Linear blend of two nearby points, taking the short way across the antimeridian. */
 function lerpPoint(a: LatLng, b: LatLng, f: number): LatLng {
   // Exact at the ends: the traveler must land on the stop's own coordinates,

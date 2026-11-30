@@ -6,6 +6,7 @@ import { MAP_COLORS, resolveMapId } from './mapTheme';
 import RouteLayer from './RouteLayer';
 import StopMarker from './StopMarker';
 import StopPopup from './StopPopup';
+import { useMapTilted } from './useMapIs3D';
 import { dedupeMarkers, placeStops, type RouteSegment } from './routeSegments';
 import { coordsFor, type PlaceCoordinateMap } from './usePlaceCoordinates';
 import type { LatLng, MapStop } from './stopModel';
@@ -76,6 +77,8 @@ const MapInner: React.FC<MapCanvasProps> = (props) => {
     onEdit,
   } = props;
 
+  const tilted = useMapTilted(useMap());
+
   const placed = useMemo(() => placeStops(stops, coords), [stops, coords]);
   const markers = useMemo(() => dedupeMarkers(placed), [placed]);
   const placedGhosts = useMemo(() => placeStops(ghosts, coords), [ghosts, coords]);
@@ -138,6 +141,10 @@ const MapInner: React.FC<MapCanvasProps> = (props) => {
           position={{ lat: selectedPos.lat, lng: selectedPos.lng }}
           onCloseClick={() => onSelect(null)}
           headerDisabled
+          // Auto-pan levels a tilted vector map (seen against the live API): the
+          // popup opens and the camera snaps flat. While tilted, the tour has
+          // already centred the stop, so the pan is not needed anyway.
+          disableAutoPan={tilted}
           pixelOffset={[0, -18]}
         >
           <StopPopup

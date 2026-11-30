@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+  aimBelow,
   bearing,
   flightDip,
   flightDuration,
   flightZoom,
+  offsetPoint,
   pathLengthKm,
   pointAlong,
   shortestAngle,
@@ -228,5 +230,40 @@ describe('flightDuration', () => {
 
   it('ignores a non-positive speed rather than dividing by it', () => {
     expect(flightDuration(0, 0)).toBe(900);
+  });
+});
+
+describe('offsetPoint', () => {
+  it('lands the stated distance away on the stated bearing', () => {
+    const north = offsetPoint(PARIS, 0, 100_000);
+    expect(haversineKm(PARIS, north)).toBeCloseTo(100, 1);
+    expect(north.lat).toBeGreaterThan(PARIS.lat);
+    expect(north.lng).toBeCloseTo(PARIS.lng, 6);
+
+    const east = offsetPoint(PARIS, 90, 100_000);
+    expect(haversineKm(PARIS, east)).toBeCloseTo(100, 1);
+    expect(bearing(PARIS, east)).toBeCloseTo(90, 0);
+  });
+
+  it('wraps across the antimeridian and returns the origin for no distance', () => {
+    const east = offsetPoint({ lat: 0, lng: 179.9 }, 90, 50_000);
+    expect(east.lng).toBeLessThan(-179);
+    expect(offsetPoint(PARIS, 45, 0)).toEqual(PARIS);
+  });
+});
+
+describe('aimBelow', () => {
+  it('aims further along the heading by altitude times tan(tilt)', () => {
+    const aim = aimBelow(PARIS, 100_000, 45, 30);
+    expect(haversineKm(PARIS, aim)).toBeCloseTo(100, 1);
+    expect(bearing(PARIS, aim)).toBeCloseTo(30, 0);
+
+    const steeper = aimBelow(PARIS, 100_000, 60, 30);
+    expect(haversineKm(PARIS, steeper)).toBeCloseTo(100 * Math.tan(Math.PI / 3), 0);
+  });
+
+  it('aims straight at the ground point on a level map or for something on the ground', () => {
+    expect(aimBelow(PARIS, 100_000, 0, 30)).toBe(PARIS);
+    expect(aimBelow(PARIS, 0, 45, 30)).toBe(PARIS);
   });
 });
