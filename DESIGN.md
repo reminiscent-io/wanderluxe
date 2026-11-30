@@ -148,7 +148,10 @@ shade of loud "luxury" cliché — gold-on-black, marble textures,
 - Flat-by-default surfaces; lift only on interaction.
 - Photography is generous and warmed (`saturate(1.05) contrast(1.02) brightness(1.01)`).
 - Generous whitespace; the air is part of the brand.
-- Restrained motion — y-axis fades and slides only, exponential ease-out, no bounce.
+- Motion in two registers: interface chrome stays restrained (y-axis fades
+  and slides, exponential ease-out, no bounce), while the surfaces that
+  depict place (the trip map, the My Trips atlas) turn, tilt and travel.
+  See Motion in section 6.
 
 ## 2. Colors: The Warm Travel Notebook Palette
 
@@ -486,6 +489,57 @@ When chrome sits on top of imagery (hero cards, photo overlays):
   `text-foreground`, never `bg-white`. The warm cast must survive on
   top of a colored image.
 
+### Motion
+
+WanderLuxe moves in two registers. Which one applies depends on what the
+surface is, not on how much delight the moment seems to deserve.
+
+**Interface motion** covers chrome: cards, lists, dialogs, sheets,
+toasts, navigation. It is unchanged and stays restrained. Y-axis fades
+and slides, exponential ease-out, 150–500ms, no bounce, no overshoot.
+
+**Spatial motion** covers the surfaces that depict place: the trip map
+and the My Trips atlas (the globe). There the motion is the information,
+so it is allowed to do what chrome may not: rotate, tilt, turn toward a
+heading, pull back and return, travel along a path, and draw a line in
+over time. A flight that lifts off the map and a globe that turns to the
+next trip tell the traveler where, which way and how far. A fade cannot.
+
+**The Motion-Carries-Meaning Rule.** Any motion beyond a fade or a slide
+must show something a still frame cannot: direction, distance, sequence,
+or that something is live. If removing the motion loses no information,
+the motion is decoration, and decoration is still forbidden.
+
+Rules for spatial motion:
+
+- **Easing.** Ease-out by default. A move that departs and arrives (a
+  travelled leg, a fly-to) may ease in and out, because a journey gathers
+  speed as well as sheds it. Never bounce, spring or overshoot.
+- **Duration.** A globe turn runs about 1.1s; its first reveal about
+  1.7s; a travelled leg 0.9–3.2s, scaled by how far the camera has to
+  pull back. Past three seconds a tour stops feeling like travel and
+  starts feeling like waiting.
+- **Ambient motion.** Continuous motion is allowed only on a spatial
+  surface, only slowly (the globe drifts about 2° a second), and at most
+  one loop plus one pulse per view. It stops on hover, touch and drag,
+  and whenever the surface is off screen or the tab is hidden. Chrome
+  never loops.
+- **The hand wins.** Any drag, click or key press interrupts programmatic
+  motion at once. The camera never wrestles the reader.
+- **Reduced motion.** Under `prefers-reduced-motion` spatial motion cuts
+  instead of easing: no drift, no pulse, no draw-on, no tilt sweep. The
+  end state and every piece of content are identical; dwell times lengthen
+  so the cut still reads.
+- **3D is drawn in the palette.** The globe is a paper object: cream sea,
+  sand land, bronze ink, shading multiplied in bronze. No photoreal
+  textures, no glow, no particles, no star fields, no grey. A 3D object
+  may sit on one bronze contact shadow (the Flat-By-Default Rule governs
+  flat surfaces, not objects). Sunset stays out of spatial surfaces: the
+  trip that is next or now is marked by size, weight and a pulse.
+- **Cost.** WebGL loads lazily, in its own chunk, only where it is
+  shown. A missing or lost WebGL context removes the 3D layer and leaves
+  the flat content complete.
+
 ### Motion Caveats
 
 - Framer Motion does not honor `prefers-reduced-motion` on its own:
@@ -521,6 +575,10 @@ When chrome sits on top of imagery (hero cards, photo overlays):
 - **Do** cap body line length at 65–75ch.
 - **Do** keep `prefers-reduced-motion` honored — fades and slides
   shorten or disable, never become bouncy substitutes.
+  Spatial motion cuts to its end state.
+- **Do** let the map and the atlas move through space when the motion
+  shows direction, distance or sequence (the Motion-Carries-Meaning
+  Rule).
 - **Do** treat photography generously. Use `img-warm`
   (`saturate(1.05) contrast(1.02) brightness(1.01)`) on destination
   images so they sit in the palette.
@@ -556,6 +614,8 @@ When chrome sits on top of imagery (hero cards, photo overlays):
 - **Don't** wrap modals around things that could happen inline. The
   group organizer is editing fast on a phone in transit; a modal is a
   tax. Sheets, popovers, and inline edits beat modals as a default.
+- **Don't** borrow spatial motion for chrome. Cards do not rotate,
+  buttons do not spring, and nothing outside the map and the atlas loops.
 - **Don't** use glassmorphism (backdrop-blur translucent panels) as
   decoration. The dialog overlay is the only permitted blur-adjacent
   effect.

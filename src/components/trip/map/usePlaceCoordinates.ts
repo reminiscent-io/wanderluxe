@@ -80,16 +80,24 @@ export function distinctLocators(stops: MapStop[]): [string, PlaceLocator][] {
 }
 
 /**
- * Resolve every distinct place in as few round trips as possible.
- * Plain async — deliberately free of React, so it is testable on its own.
+ * Resolve keyed locators in batches. Plain async — deliberately free of React,
+ * so it is testable on its own.
+ *
+ * `chunkSize` matters beyond request size: the proxy refuses a whole batch's
+ * uncached lookups once the batch exceeds the caller's hourly budget, so a
+ * caller with many never-seen places should send them in smaller batches that
+ * can each succeed and be cached.
  */
-export async function resolvePlaceCoordinates(stops: MapStop[]): Promise<PlaceCoordinateMap> {
-  const entries = distinctLocators(stops);
+export async function resolveLocators(
+  entries: [string, PlaceLocator][],
+  chunkSize = CHUNK_SIZE,
+): Promise<PlaceCoordinateMap> {
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   const out: PlaceCoordinateMap = new Map();
+  const size = Math.max(1, Math.min(CHUNK_SIZE, chunkSize));
 
-  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
-    const slice = entries.slice(i, i + CHUNK_SIZE);
+  for (let i = 0; i < entries.length; i += size) {
+    const slice = entries.slice(i, i + size);
     const results = await resolveChunk(
       slice.map(([, locator]) => locator),
       token,
@@ -98,6 +106,11 @@ export async function resolvePlaceCoordinates(stops: MapStop[]): Promise<PlaceCo
   }
 
   return out;
+}
+
+/** Resolve every distinct place a set of stops points at, in as few round trips as possible. */
+export function resolvePlaceCoordinates(stops: MapStop[]): Promise<PlaceCoordinateMap> {
+  return resolveLocators(distinctLocators(stops));
 }
 
 export function usePlaceCoordinates(tripId: string, stops: MapStop[]) {

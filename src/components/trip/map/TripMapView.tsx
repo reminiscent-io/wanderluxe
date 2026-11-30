@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { APIProvider, useMap } from '@vis.gl/react-google-maps';
+import { APIProvider } from '@vis.gl/react-google-maps';
 import { useQueryClient } from '@tanstack/react-query';
 import { Layers, Map as MapIcon } from 'lucide-react';
 import type { Tables } from '@/integrations/supabase/types';
@@ -13,13 +13,13 @@ import { defaultUnits, formatDistance, type DistanceUnits } from './geo';
 import DayScrubber from './DayScrubber';
 import MapCanvas from './MapCanvas';
 import PlaybackControls from './PlaybackControls';
+import PlaybackDriver, { type MapDriver, type MapViewState } from './PlaybackDriver';
 import StopList from './StopList';
-import { buildSegments, totalDistanceKm, unplacedStops } from './routeSegments';
+import { buildSegmentArcs, buildSegments, totalDistanceKm, unplacedStops } from './routeSegments';
 import { useMapRealtime } from './useMapRealtime';
 import { useTripMapData } from './useTripMapData';
 import { usePlaceCoordinates, coordsFor } from './usePlaceCoordinates';
-import { useCameraTween } from './useCameraTween';
-import { usePlayback, usePrefersReducedMotion, CAMERA_MS } from './usePlayback';
+import { usePlayback, usePrefersReducedMotion } from './usePlayback';
 import type { MapStop } from './stopModel';
 
 /** Read at render, not module scope, so tests and env changes are honoured. */
@@ -36,24 +36,6 @@ export interface TripMapViewProps {
   destination?: string;
   canEdit?: boolean;
 }
-
-/** Drives the camera from inside the Map subtree, where `useMap` resolves. */
-const PlaybackDriver: React.FC<{
-  register: (fn: (target: { lat: number; lng: number }) => Promise<void>) => void;
-  onUserInterrupt: () => void;
-  reducedMotion: boolean;
-}> = ({ register, onUserInterrupt, reducedMotion }) => {
-  const map = useMap();
-  const { tweenTo } = useCameraTween({ map, reducedMotion, onUserInterrupt });
-
-  React.useEffect(() => {
-    register(async (center) => {
-      await tweenTo({ center, zoom: Math.max(map?.getZoom() ?? 14, 14) }, CAMERA_MS);
-    });
-  }, [register, tweenTo, map]);
-
-  return null;
-};
 
 const TripMapView: React.FC<TripMapViewProps> = ({
   tripId,
@@ -95,6 +77,9 @@ const TripMapView: React.FC<TripMapViewProps> = ({
   );
 
   const segments = useMemo(() => buildSegments(visibleStops, coords), [visibleStops, coords]);
+  // The same builder the route layer draws from, so the traveler rides the
+  // exact line on screen.
+  const arcs = useMemo(() => buildSegmentArcs(segments), [segments]);
   const unplaced = useMemo(() => unplacedStops(visibleStops, coords), [visibleStops, coords]);
 
   const realStops = useMemo(() => visibleStops.filter((s) => !s.synthetic), [visibleStops]);
@@ -109,13 +94,18 @@ const TripMapView: React.FC<TripMapViewProps> = ({
   // arrival would fight the reader's camera.
   const fitToken = `${selectedDate ?? 'all'}:${coordsLoading ? 'pending' : 'ready'}`;
 
-  const cameraRef = React.useRef<((c: { lat: number; lng: number }) => Promise<void>) | null>(null);
-  const registerCamera = useCallback(
-    (fn: (c: { lat: number; lng: number }) => Promise<void>) => {
-      cameraRef.current = fn;
-    },
-    [],
-  );
+  const driverRef = React.useRef<MapDriver | null>(null);
+  const registerDriver = useCallback((driver: MapDriver | null) => {
+    driverRef.current = driver;
+  }, []);
+  const [view, setView] = useState<MapViewState>({ is3D: false, tilted: false });
+
+  /**
+   * The last stop the tour actually reached. A step travels its leg only when
+   * it follows straight on from here; anything else (first stop, a step back, a
+   * jump after the reader picked a stop) has no leg to ride and simply moves.
+   */
+  const lastReachedRef = React.useRef<number | null>(null);
 
   const playableStops = useMemo(
     () => visibleStops.filter((s) => coordsFor(s, coords)),
@@ -129,15 +119,52 @@ const TripMapView: React.FC<TripMapViewProps> = ({
     onStep: async (index) => {
       const stop = playableStops[index];
       if (!stop) return;
+      const driver = driverRef.current;
+
+      const previous = lastReachedRef.current === index - 1 ? playableStops[index - 1] : null;
+      const segment = previous
+        ? segments.find((s) => s.id === `${previous.id}->${stop.id}`)
+        : undefined;
+      const path = segment ? arcs.get(segment.id) : undefined;
+
+      if (driver && segment && path) {
+        // The popup follows the traveler. Opening it at the far end first makes
+        // the map auto-pan to fit it, out from under the leg being travelled.
+        setSelectedStopId(null);
+        const arrived = await driver.travel(
+          { path, distanceKm: segment.distanceKm, mode: segment.mode },
+          speed,
+        );
+        if (!arrived) return;
+        lastReachedRef.current = index;
+        setSelectedStopId(stop.id);
+        return;
+      }
+
       setSelectedStopId(stop.id);
+      lastReachedRef.current = index;
       const pos = coordsFor(stop, coords);
-      if (pos && cameraRef.current) await cameraRef.current({ lat: pos.lat, lng: pos.lng });
+      if (pos && driver) await driver.goTo({ lat: pos.lat, lng: pos.lng });
     },
-    onComplete: () => setSelectedStopId(null),
+    onComplete: () => {
+      setSelectedStopId(null);
+      lastReachedRef.current = null;
+      driverRef.current?.rest();
+    },
   });
+
+  /** Pause freezes the camera too: a leg can run for seconds, and "pause" that
+      keeps flying is not a pause. */
+  const pauseTour = () => {
+    playback.pause();
+    driverRef.current?.halt();
+  };
 
   const handleSelectDay = (date: string | null) => {
     playback.stop();
+    lastReachedRef.current = null;
+    // Instant, so the refit that follows frames a level map.
+    driverRef.current?.rest(true);
     setSelectedDate(date);
     setSelectedStopId(null);
   };
@@ -145,6 +172,7 @@ const TripMapView: React.FC<TripMapViewProps> = ({
   const handleSelectStop = useCallback(
     (stop: MapStop | null) => {
       playback.pause();
+      driverRef.current?.halt();
       setSelectedStopId(stop?.id ?? null);
     },
     [playback],
@@ -152,6 +180,7 @@ const TripMapView: React.FC<TripMapViewProps> = ({
 
   const openEditor = useCallback((stop: MapStop) => {
     playback.pause();
+    driverRef.current?.halt();
     setEditing({ type: stop.entityType, record: stop.record, date: stop.date });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -252,7 +281,8 @@ const TripMapView: React.FC<TripMapViewProps> = ({
               onEdit={openEditor}
             />
             <PlaybackDriver
-              register={registerCamera}
+              register={registerDriver}
+              onViewState={setView}
               onUserInterrupt={playback.pause}
               reducedMotion={reducedMotion}
             />
@@ -266,7 +296,7 @@ const TripMapView: React.FC<TripMapViewProps> = ({
                   index={playback.index}
                   count={playableStops.length}
                   speed={speed}
-                  onToggle={playback.toggle}
+                  onToggle={playback.isPlaying ? pauseTour : playback.play}
                   onStep={playback.stepBy}
                   onSpeed={setSpeed}
                 />
@@ -274,6 +304,22 @@ const TripMapView: React.FC<TripMapViewProps> = ({
             </div>
 
             <div className="pointer-events-auto flex gap-1">
+              {view.is3D && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 bg-card/95 backdrop-blur"
+                  onClick={() => {
+                    pauseTour();
+                    driverRef.current?.toggleTilt();
+                  }}
+                  aria-pressed={view.tilted}
+                  aria-label="3D view"
+                  data-testid="map-3d-toggle"
+                >
+                  3D
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"

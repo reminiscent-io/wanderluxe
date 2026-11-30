@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  arcLiftMeters,
   arcPath,
   boundsOf,
   coordKey,
@@ -194,5 +195,35 @@ describe('coordKey', () => {
 
   it('normalizes longitude so ±180 agree', () => {
     expect(coordKey({ lat: 0, lng: 180 })).toBe(coordKey({ lat: 0, lng: -180 }));
+  });
+});
+
+describe('arcLiftMeters', () => {
+  it('touches down at both ends', () => {
+    expect(arcLiftMeters(5800, 0)).toBe(0);
+    expect(arcLiftMeters(5800, 1)).toBeCloseTo(0, 6);
+  });
+
+  it('peaks mid-leg at 12% of the ground distance', () => {
+    expect(arcLiftMeters(1000, 0.5)).toBeCloseTo(120_000, 6);
+  });
+
+  it('is symmetric about the midpoint', () => {
+    expect(arcLiftMeters(1000, 0.2)).toBeCloseTo(arcLiftMeters(1000, 0.8), 6);
+  });
+
+  it('lifts a short hop at least 15 km so it visibly leaves the ground', () => {
+    expect(arcLiftMeters(40, 0.5)).toBeCloseTo(15_000, 6);
+  });
+
+  it('caps a long-haul leg at 450 km', () => {
+    expect(arcLiftMeters(15_000, 0.5)).toBeCloseTo(450_000, 6);
+  });
+
+  it('clamps the fraction and rejects nonsense distances', () => {
+    expect(arcLiftMeters(1000, -0.5)).toBe(0);
+    expect(arcLiftMeters(1000, 1.5)).toBeCloseTo(0, 6);
+    expect(arcLiftMeters(0, 0.5)).toBe(0);
+    expect(arcLiftMeters(NaN, 0.5)).toBe(0);
   });
 });

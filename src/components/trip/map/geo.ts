@@ -118,6 +118,28 @@ export function arcPath(a: LatLng, b: LatLng, bowScale = 1, samples = 32): LatLn
   return path;
 }
 
+/** Peak height of a lifted flight arc, as a fraction of its ground length. */
+const ARC_LIFT_RATIO = 0.12;
+/** Floor and ceiling in metres: a short hop still visibly leaves the ground,
+    and a transpacific leg does not climb out of the frame. */
+const ARC_LIFT_MIN_M = 15_000;
+const ARC_LIFT_MAX_M = 450_000;
+
+/**
+ * Height above ground, in metres, at fraction `t` of a flight leg.
+ *
+ * One formula shared by the traveler marker and the 3D arc so the dot always
+ * rides the line. A half sine, so both ends touch down at their airports.
+ */
+export function arcLiftMeters(distanceKm: number, t: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 0;
+  const peak = Math.min(ARC_LIFT_MAX_M, Math.max(ARC_LIFT_MIN_M, distanceKm * 1000 * ARC_LIFT_RATIO));
+  // Exactly zero at the ends: sin(π) is a float's width above it, and "is this
+  // point airborne" is a comparison against zero.
+  if (!(t > 0 && t < 1)) return 0;
+  return peak * Math.sin(Math.PI * t);
+}
+
 export function kmToMi(km: number): number {
   return km / KM_PER_MI;
 }

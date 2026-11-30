@@ -26,6 +26,7 @@ import { parseLocal } from '@/utils/dateUtils';
 
 import { ActiveTripCard, NextTripBoardingPass, DefaultHeroCard } from '@/components/trip/hero';
 import { useTravelStats } from '@/hooks/useTravelStats';
+import { TravelAtlas } from '@/components/trip/atlas';
 import { DEFAULT_TRIP_IMAGE } from '@/constants/unsplash';
 import {
   FilterChip,
@@ -310,6 +311,16 @@ const MyTrips = () => {
   // Calculate travel stats for the dashboard
   const travelStats = useTravelStats([...(myTrips || []), ...sharedTrips]);
 
+  // The atlas shows trips you are actually on: an invite still waiting for an
+  // answer is not somewhere you have been or are going.
+  const atlasTrips = useMemo(
+    () => [
+      ...(myTrips || []),
+      ...sharedTrips.filter((trip) => trip.share_status !== 'pending'),
+    ],
+    [myTrips, sharedTrips],
+  );
+
   // Get the last completed trip for background image
   const lastCompletedTrip = useMemo(() => {
     const allPast = [...(myTrips || []), ...(sharedTrips || [])]
@@ -388,6 +399,9 @@ const MyTrips = () => {
             />
           )}
         </motion.div>
+
+        {/* Atlas — where you have been and where you are going, on a globe */}
+        {atlasTrips.length > 0 && !showHidden ? <TravelAtlas trips={atlasTrips} /> : null}
 
         {/* Travel Year — sits below the hero, above the action layer */}
         {(myTrips?.length || sharedTrips?.length) ? (

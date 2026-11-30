@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  buildSegmentArcs,
   buildSegments,
   dedupeMarkers,
   placeStops,
@@ -212,5 +213,42 @@ describe('dedupeMarkers', () => {
       coordsOf([['a', PARIS], ['b', LONDON]]),
     );
     expect(dedupeMarkers(placed)).toHaveLength(2);
+  });
+});
+
+describe('buildSegmentArcs', () => {
+  it('gives every segment a sampled path between its own endpoints', () => {
+    const stops = [stop({ id: 'a' }), stop({ id: 'b' }), stop({ id: 'c' })];
+    const segments = buildSegments(stops, coordsOf([['a', PARIS], ['b', LONDON], ['c', NEW_YORK]]));
+    const arcs = buildSegmentArcs(segments);
+
+    expect([...arcs.keys()]).toEqual(['a->b', 'b->c']);
+    segments.forEach((segment) => {
+      const path = arcs.get(segment.id)!;
+      expect(path.length).toBeGreaterThan(2);
+      expect(path[0]).toEqual(segment.fromPos);
+      expect(path[path.length - 1]).toEqual(segment.toPos);
+    });
+  });
+
+  it('bows a repeat pass over the same pair wider than the first', () => {
+    const stops = [stop({ id: 'a' }), stop({ id: 'b' }), stop({ id: 'c' }), stop({ id: 'd' })];
+    // a -> b, back, and a -> b again: the first and third legs share a direction.
+    const segments = buildSegments(
+      stops,
+      coordsOf([['a', PARIS], ['b', LONDON], ['c', PARIS], ['d', LONDON]]),
+    );
+    const arcs = buildSegmentArcs(segments);
+
+    const first = arcs.get('a->b')!;
+    const repeat = arcs.get('c->d')!;
+    const mid = Math.floor(first.length / 2);
+
+    expect(repeat[0]).toEqual(first[0]);
+    expect(repeat[mid]).not.toEqual(first[mid]);
+  });
+
+  it('is empty for no segments', () => {
+    expect(buildSegmentArcs([]).size).toBe(0);
   });
 });

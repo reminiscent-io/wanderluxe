@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { visglMock } from '@/test/visglMock';
 import { buildTripStops, buildDayFrames, tripDatesFrom } from './buildStops';
 import type { TripMapData } from './useTripMapData';
 import type { PlaceCoordinateMap, ResolvedPlace } from './usePlaceCoordinates';
 import TripMapView from './TripMapView';
+// After visglMock: the mock factory below runs on first import of the library,
+// and it needs visglMock initialised by then.
+import * as visgl from '@vis.gl/react-google-maps';
 
 vi.mock('@vis.gl/react-google-maps', () => visglMock());
 vi.mock('./useMapRealtime', () => ({ useMapRealtime: () => ({ isSubscribed: true }) }));
@@ -138,8 +141,51 @@ beforeEach(() => {
   ]);
 });
 
+/** The single stub map every `useMap()` call resolves to. */
+const stubMap = (visgl as unknown as {
+  __map: {
+    getRenderingType: () => string;
+    getTilt: () => number;
+    moveCamera: ReturnType<typeof vi.fn>;
+    addListener: ReturnType<typeof vi.fn>;
+  };
+}).__map;
+const stubMapDefaults = { getRenderingType: stubMap.getRenderingType, getTilt: stubMap.getTilt };
+
+/** Fire a map event at whoever subscribed through `addListener`. */
+const fireMapEvent = (name: string) =>
+  act(() => {
+    stubMap.addListener.mock.calls
+      .filter(([event]) => event === name)
+      .forEach(([, handler]) => (handler as () => void)());
+  });
+
+const preferReducedMotion = () =>
+  vi.mocked(window.matchMedia).mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList,
+  );
+
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  Object.assign(stubMap, stubMapDefaults);
+  stubMap.moveCamera.mockClear();
+  stubMap.addListener.mockClear();
+  vi.mocked(window.matchMedia).mockImplementation(
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList,
+  );
 });
 
 describe('TripMapView', () => {
@@ -259,5 +305,100 @@ describe('TripMapView', () => {
 
     expect(screen.getByText(/Map unavailable/i)).toBeInTheDocument();
     expect(screen.queryByTestId('google-map')).not.toBeInTheDocument();
+  });
+
+  describe('3D', () => {
+    it('offers no 3D toggle on a raster map', () => {
+      renderView();
+      expect(screen.queryByTestId('map-3d-toggle')).not.toBeInTheDocument();
+    });
+
+    it('tilts a vector map from the 3D toggle and levels it again', () => {
+      preferReducedMotion();
+      stubMap.getRenderingType = () => 'VECTOR';
+      renderView();
+      // The type is only believed once the map's first tiles are in.
+      expect(screen.queryByTestId('map-3d-toggle')).not.toBeInTheDocument();
+      fireMapEvent('tilesloaded');
+
+      const toggle = screen.getByRole('button', { name: '3D view' });
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(toggle);
+      expect(stubMap.moveCamera).toHaveBeenLastCalledWith({ tilt: 50 });
+
+      // The button reflects the camera, however it came to be tilted.
+      stubMap.getTilt = () => 50;
+      fireMapEvent('tilt_changed');
+      expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(toggle);
+      expect(stubMap.moveCamera).toHaveBeenLastCalledWith({ tilt: 0, heading: 0 });
+    });
+  });
+
+  describe('travel playback', () => {
+    class InkLine {
+      static last: InkLine | null = null;
+      path: { lat: number; lng: number }[] = [];
+      map: unknown = null;
+      constructor() {
+        InkLine.last = this;
+      }
+      setPath(path: { lat: number; lng: number }[]) {
+        this.path = path;
+      }
+      getMap() {
+        return this.map;
+      }
+      setMap(map: unknown) {
+        this.map = map;
+      }
+    }
+
+    beforeEach(() => {
+      InkLine.last = null;
+      preferReducedMotion();
+      vi.stubGlobal('google', { maps: { Polyline: InkLine } });
+    });
+
+    it('rides the leg when stepping straight on, and only moves otherwise', async () => {
+      renderView();
+      fireEvent.click(screen.getByRole('tab', { name: /Mon 4/ }));
+
+      // Idle → stop 2: nothing was reached before it, so there is no leg to ride.
+      fireEvent.click(screen.getByRole('button', { name: 'Next stop' }));
+      await waitFor(() => expect(stubMap.moveCamera).toHaveBeenCalled());
+      expect(InkLine.last).toBeNull();
+
+      // Stop 2 → stop 3 follows straight on: the leg between them inks in.
+      fireEvent.click(screen.getByRole('button', { name: 'Next stop' }));
+      await waitFor(() => expect(InkLine.last?.path.length).toBeGreaterThan(2));
+
+      const ink = InkLine.last!;
+      const arrivedAt = stubMap.moveCamera.mock.calls.at(-1)![0].center;
+      expect(ink.path.at(-1)).toEqual(arrivedAt);
+      expect(ink.map).not.toBeNull();
+      // The popup opens once the traveler lands.
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+      // A step back has no forward leg: plain move, ink cleared.
+      fireEvent.click(screen.getByRole('button', { name: 'Previous stop' }));
+      await waitFor(() => expect(ink.map).toBeNull());
+    });
+
+    it('clears the traveler and the tour state when the day changes', async () => {
+      renderView();
+      fireEvent.click(screen.getByRole('tab', { name: /Mon 4/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next stop' }));
+      await waitFor(() => expect(stubMap.moveCamera).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: 'Next stop' }));
+      await waitFor(() => expect(InkLine.last?.map).not.toBeNull());
+
+      fireEvent.click(screen.getByRole('tab', { name: /whole trip/i }));
+
+      expect(InkLine.last!.map).toBeNull();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });
