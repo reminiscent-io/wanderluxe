@@ -6,7 +6,7 @@ import { Form, FormField, FormItem, FormLabel, FormMessage, FormControl } from "
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { travelerSchema, TravelerForm } from "./schemas";
+import { travelerSchema, type TravelerForm, type TravelerFormInput } from "./schemas";
 import { upsertTraveler } from "@/services/travelers";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -40,7 +40,7 @@ export default function TravelerDialog({
   const isEditing = !!traveler;
   const isOwner = !!traveler?.is_owner;
 
-  const form = useForm<TravelerForm>({
+  const form = useForm<TravelerFormInput, unknown, TravelerForm>({
     resolver: zodResolver(travelerSchema),
     defaultValues: {
       first_name: traveler?.first_name || "",

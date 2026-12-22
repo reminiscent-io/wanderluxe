@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import DOMPurify from 'dompurify';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { reservationFormSchema, type ReservationFormValues } from './reservationFormSchema';
+import { reservationFormSchema, type ReservationFormInput, type ReservationFormValues } from './reservationFormSchema';
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -128,7 +128,7 @@ const RestaurantReservationForm: React.FC<RestaurantReservationFormProps> = ({
     return tripDates.length > 0 ? tripDates[0] : '';
   };
 
-  const form = useForm<FormValues>({
+  const form = useForm<ReservationFormInput, unknown, FormValues>({
     resolver: zodResolver(reservationFormSchema),
     defaultValues: {
       restaurant_name: '',

@@ -166,7 +166,7 @@ PostgreSQL database
 - Relationships: `*_travelers` tables link users to bookings
 - Sharing: `trip_shares` (email shares, view/edit) + `trip_invite_links` (link invites with permission and optional expiry, redeemed at `/invite/:code`). An email share also mints a 30-day invite link (RLS: `can_edit_trip`, so editors can manage links too; the timeline header's Invite button opens the Travelers panel where they live) and the `send-email` button points at it, so a logged-out recipient sees the invite preview and gets in whichever email they sign up with
 - Timezones: all times are floating wall-clock values, never converted between zones. Items carry nullable `timezone` columns (transportation: `departure_timezone`/`arrival_timezone`); NULL inherits the trip default (see §17)
-- Security: RLS policies enforce trip ownership and share permissions
+- Security: RLS policies enforce trip ownership and share permissions. The `trips_guard_ownership` trigger stops client roles changing `user_id`, and stops non-admins setting `is_public`
 
 #### 5. **AI Chat Integration**
 - Chat interface: `AIAssistantPanel` (`src/components/trip/ai-assistant/`) — combined chat + document extraction surface, mounted full-screen on mobile (`fullscreen` prop: a `FullScreenModal`, with chat state kept outside it so closing doesn't drop the conversation) and inside `AssistantDock` (desktop: docked beside the timeline, collapsible to a floating button, floating overlay over the full-width calendar)
@@ -220,7 +220,7 @@ Key tables:
 - `reservations` / `reservation_travelers` - Dining reservations (`reservation_time` + optional `end_time`; create paths write a 90-minute default end, and only the iCal feed reads a NULL end as +90 min via `effectiveReservationEnd` in `src/utils/timeUtils.ts`)
 - `trip_shares` - Trip sharing & permissions
 - `trip_invite_links` - Link-based invites (permission + optional expiry)
-- `profiles` - User profiles (auto-created on signup; holds `subscription_tier` + AI limits)
+- `profiles` - User profiles (created by the browser in `AuthContext`; holds `subscription_tier` + AI limits). Clients write through **column-level grants**: a new column the browser writes needs its own `GRANT INSERT/UPDATE (col) ... TO authenticated`, and signed-out visitors can read only `id`, `full_name`, `avatar_url`. Tier, limits, `is_admin` and Stripe IDs are service-role only
 - `ai_chat_threads` / `ai_chat_messages` - AI conversation history
 - `user_ai_usage` - AI usage tracking (daily message/import counts + per-minute rate-limit window). Clients get SELECT on their own row only: every write goes through the SECURITY DEFINER `increment_ai_usage`/`increment_ai_import_usage` RPCs or the service role, since a client UPDATE would reset the OCR cap and chat rate window
 - `print_design_usage` - Print Studio daily edition count per user (service role only: no policies, no client grants, so it can't be reset from the browser)

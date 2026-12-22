@@ -40,6 +40,6 @@ describe('PageThumbnail', () => {
     );
     const page = container.querySelector('[data-testid="thumb-page"]') as HTMLElement;
     expect(page.style.width).toBe('736px');
-    expect(page.style.transformOrigin).toBe('top left');
+    expect(page.style.transformOrigin).toBe('left top');
   });
 });

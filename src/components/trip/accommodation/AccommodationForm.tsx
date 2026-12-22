@@ -148,7 +148,7 @@ export default function AccommodationForm({
   const preselectedCheckout = preselectedDate
     ? format(addDays(parse(preselectedDate, "yyyy-MM-dd", new Date()), 1), "yyyy-MM-dd")
     : undefined;
-  const form = useForm<z.infer<typeof schema>>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       hotel: initialData?.hotel ?? "",

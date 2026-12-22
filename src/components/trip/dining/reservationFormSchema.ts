@@ -1,8 +1,9 @@
 import * as z from "zod";
 import { toMinutesOfDay } from "@/utils/timeUtils";
 
-const toNullableNumber = (val: unknown) => {
-  if (val === '' || val === null || typeof val === 'undefined') return undefined;
+// The parameter type is what the form fields hold; '' can still arrive at runtime.
+const toNullableNumber = (val: number | null | undefined) => {
+  if ((val as unknown) === '' || val === null || typeof val === 'undefined') return undefined;
   if (typeof val === 'number' && !Number.isNaN(val)) return val;
   const num = Number(val);
   return Number.isNaN(num) ? undefined : num;
@@ -38,10 +39,11 @@ export const reservationFormSchema = z.object({
   if (start === null || end === null) return;
   if (end > start) return;
   ctx.addIssue({
-    code: z.ZodIssueCode.custom,
+    code: 'custom',
     path: ['end_time'],
     message: 'End time must be after the start time',
   });
 });
 
-export type ReservationFormValues = z.infer<typeof reservationFormSchema>;
+export type ReservationFormInput = z.input<typeof reservationFormSchema>;
+export type ReservationFormValues = z.output<typeof reservationFormSchema>;
