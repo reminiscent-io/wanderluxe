@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import * as z from "zod";
 import { format, parse } from "date-fns";
 
@@ -59,7 +59,7 @@ export default function TransportationForm({
   });
 
   /* ------------------------------------------------------------------------ */
-  const form = useForm<z.infer<typeof schema>>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       type: initialData?.type ?? "flight",
@@ -203,7 +203,7 @@ export default function TransportationForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4 w-full max-w-full">
         <TransportationFormFields
-          form={form}
+          form={form as unknown as UseFormReturn<Record<string, unknown>>}
           tripArrivalDate={tripArrivalDate}
           tripId={tripId}
         />
