@@ -14,7 +14,7 @@ import { Traveler } from "@/hooks/useTravelers";
 import { Eye, Edit, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { shareTrip } from "@/services/tripSharingService";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import ContactPicker from "./ContactPicker";
 import { getConnectedContacts, pickBestName, type ConnectedContact } from "@/services/contactsService";
 
 interface TravelerDialogProps {
@@ -95,12 +95,14 @@ export default function TravelerDialog({
 
   // Contacts for quick prefilling
   const [contacts, setContacts] = useState<ConnectedContact[]>([]);
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
   useEffect(() => {
     const run = async () => {
       if (!open) return;
+      setPickedKey(null);
       try {
         const list = await getConnectedContacts();
-        setContacts(list.filter((c) => !!(c.email || c.profile_full_name)));
+        setContacts(list.filter((c) => !!(c.email || c.known_email || c.profile_full_name)));
       } catch (e) {
         console.error("contacts load failed", e);
       }
@@ -108,19 +110,14 @@ export default function TravelerDialog({
     run();
   }, [open]);
 
-  const handlePickContact = (key: string) => {
-    const c = contacts.find((x) => x.key === key);
-    if (!c) return;
-    const name = (c.profile_full_name && c.profile_full_name.trim())
-      ? c.profile_full_name.trim()
-      : `${c.share_first_name ?? ""} ${c.share_last_name ?? ""}`.trim();
-    const [first, ...rest] = name ? name.split(" ") : [""];
-    const last = rest.join(" ");
-    if (!isOwner) {
-      form.setValue("first_name", first || "", { shouldDirty: true });
-      form.setValue("last_name", last || "", { shouldDirty: true });
-      if (c.email) form.setValue("shared_with_email", c.email, { shouldDirty: true });
-    }
+  const handlePickContact = (c: ConnectedContact) => {
+    if (isOwner) return;
+    setPickedKey(c.key);
+    const [first, ...rest] = pickBestName(c).split(/\s+/);
+    form.setValue("first_name", first, { shouldDirty: true });
+    form.setValue("last_name", rest.join(" "), { shouldDirty: true });
+    // Always overwrite, so switching people never leaves the last one's email behind.
+    form.setValue("shared_with_email", c.email ?? c.known_email ?? "", { shouldDirty: true });
   };
 
   const upsertMutation = useMutation({
@@ -346,18 +343,12 @@ export default function TravelerDialog({
             {!isOwner && contacts.length > 0 && (
               <FormItem>
                 <FormLabel>Pick from your contacts</FormLabel>
-                <Select onValueChange={(v) => handlePickContact(v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a person you've shared with before" />
-                  </SelectTrigger>
-                  <SelectContent className="z-[9999]">
-                    {contacts.map((c) => (
-                      <SelectItem key={c.key} value={c.key}>
-                        {pickBestName(c)} {c.email ? `— ${c.email}` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <ContactPicker
+                  contacts={contacts}
+                  tripId={tripId}
+                  selectedKey={pickedKey}
+                  onPick={handlePickContact}
+                />
               </FormItem>
             )}
 
